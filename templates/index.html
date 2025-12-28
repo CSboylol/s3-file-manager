@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>S3 File Manager</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: #111a2e;
+      --muted: #9fb0d0;
+      --text: #eaf0ff;
+      --line: rgba(255,255,255,.08);
+      --ok: #2bd576;
+      --bad: #ff5c7a;
+      --btn: #2a3dff;
+    }
+    body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial; background: var(--bg); color: var(--text); }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 28px 18px; }
+    .top { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .title { font-size: 22px; font-weight: 700; letter-spacing: .2px; }
+    .meta { color: var(--muted); font-size: 13px; line-height: 1.4; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: 0 12px 30px rgba(0,0,0,.25); }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .input { background: rgba(255,255,255,.05); border: 1px solid var(--line); color: var(--text); padding: 10px 12px; border-radius: 10px; outline: none; }
+    .input::placeholder { color: rgba(255,255,255,.35); }
+    .btn { background: var(--btn); border: 0; color: white; padding: 10px 14px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+    .btn.secondary { background: rgba(255,255,255,.08); }
+    .btn.danger { background: var(--bad); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .flash { margin: 10px 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); }
+    .flash.success { background: rgba(43,213,118,.12); }
+    .flash.error { background: rgba(255,92,122,.12); }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); font-size: 14px; vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    code { background: rgba(255,255,255,.06); padding: 2px 6px; border-radius: 8px; }
+    .key { word-break: break-all; }
+    .small { font-size: 12px; color: var(--muted); }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .spacer { height: 10px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <div class="title">S3 File Manager</div>
+        <div class="meta">
+          Bucket: <code>{{ bucket }}</code> | Region: <code>{{ region }}</code> | Host: <code>{{ hostname }}</code>
+        </div>
+      </div>
+      <div class="meta">
+        Health: <a href="/health" style="color: var(--ok); text-decoration: none;">/health</a>
+      </div>
+    </div>
+
+    <div class="card">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+            <div class="flash {{ category }}">{{ message }}</div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      <form method="get" action="/" class="row">
+        <input class="input" name="prefix" placeholder="Optional prefix (folder) e.g. uploads/" value="{{ prefix }}" style="min-width:260px;" />
+        <button class="btn secondary" type="submit">Filter</button>
+        <a class="btn secondary" href="/">Clear</a>
+        <div class="small">Tip: prefix is just an S3 key prefix, not a real folder.</div>
+      </form>
+
+      <div class="spacer"></div>
+
+      <form method="post" action="/upload" enctype="multipart/form-data" class="row">
+        <input type="hidden" name="prefix" value="{{ prefix }}" />
+        <input class="input" type="file" name="file" required />
+        <button class="btn" type="submit">Upload</button>
+        <div class="small">Max upload: {{ max_upload_mb }}MB</div>
+      </form>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width:52%;">Key</th>
+            <th style="width:14%;">Size</th>
+            <th style="width:20%;">Last Modified</th>
+            <th style="width:14%;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if items|length == 0 %}
+            <tr><td colspan="4" class="small">No objects found.</td></tr>
+          {% endif %}
+          {% for it in items %}
+            <tr>
+              <td class="key"><code>{{ it.key }}</code></td>
+              <td>{{ it.size }} bytes</td>
+              <td class="small">{{ it.last_modified }}</td>
+              <td>
+                <div class="actions">
+                  <a class="btn secondary" href="/download?key={{ it.key | urlencode }}">Download</a>
+                  <form method="post" action="/delete" onsubmit="return confirm('Delete this object?');" style="margin:0;">
+                    <input type="hidden" name="prefix" value="{{ prefix }}" />
+                    <input type="hidden" name="key" value="{{ it.key }}" />
+                    <button class="btn danger" type="submit">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      <div class="small" style="margin-top:12px;">
+        Note: Downloads use a presigned URL (valid for 5 minutes).
+      </div>
+    </div>
+  </div>
+</body>
+</html>
